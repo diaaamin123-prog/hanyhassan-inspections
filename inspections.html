@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>معاينات التركيبات</title>
+<style>
+:root{--bg:#eef1f4;--c:#fff;--t:#17212b;--m:#667482;--p:#0a4f8f;--a:#f2a900;--b:#d9dfe6}
+@media(prefers-color-scheme:dark){:root{--bg:#0f151b;--c:#19212a;--t:#e9eef3;--m:#93a1ae;--p:#58a6f0;--a:#f2b82e;--b:#2a3642}}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--t);padding-bottom:80px}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--p);color:#fff}
+nav{display:flex;gap:6px;padding:8px;overflow-x:auto;background:var(--c);border-bottom:1px solid var(--b)}
+nav button{flex:1;white-space:nowrap;padding:10px 12px;border:0;border-radius:8px;background:none;color:var(--m);font:inherit}
+nav button.on{background:var(--p);color:#fff}
+main{padding:12px;max-width:640px;margin:auto}
+.card{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:12px;margin-bottom:10px}
+.card h3{margin:0 0 4px;font-size:16px}.m{color:var(--m);font-size:13px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+button,.btn{font:inherit;padding:9px 14px;border-radius:8px;border:1px solid var(--p);background:var(--p);color:#fff;text-decoration:none;display:inline-block}
+button.g,.btn.g{background:none;color:var(--p)}button.r{background:#b3261e;border-color:#b3261e}
+.fab{position:fixed;bottom:14px;left:14px;right:14px;max-width:612px;margin:auto;background:var(--a);border-color:var(--a);color:#17212b;font-weight:700;padding:14px}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--b);border-radius:8px;background:var(--c);color:var(--t)}
+label{display:block;font-size:13px;color:var(--m);margin:10px 0 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}
+.chips button{background:var(--c);color:var(--t);border-color:var(--b);white-space:nowrap}.chips button.on{background:var(--p);color:#fff}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--b)}
+.late{color:#b3261e;font-weight:700}
+.st{display:grid;grid-template-columns:1fr 1fr;gap:8px}.st div{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:14px;text-align:center}.st b{display:block;font-size:28px;color:var(--p)}
+#pr{display:none}
+@media print{body>*:not(#pr){display:none!important}#pr{display:block;color:#000;background:#fff;padding:20px}#pr table{width:100%;border-collapse:collapse}#pr td{border:1px solid #999;padding:7px}#pr td:first-child{width:35%;background:#eee;font-weight:700}}
+</style></head><body>
+<div id="app"></div><div id="pr"></div>
+<script>
+const API='PASTE_APPS_SCRIPT_URL_HERE';
+const ST={waiting:'في انتظار الموافقة',follow:'متابعة',approved:'تمت الموافقة',rejected:'مرفوض',cancelled:'ملغي'};
+const CO=['هاني حسن','إيفل','المهندس'];
+const F=[['name','اسم العميل','text'],['phone','التليفون','tel'],['address','العنوان','text'],['date','تاريخ المعاينة','date'],['company','الشركة','sel',CO],
+['floors','عدد الأدوار','number'],['stops','عدد الوقفات','number'],['shaftW','عرض البئر (سم)','number'],['shaftD','عمق البئر (سم)','number'],['pit','عمق الحفرة (سم)','number'],['over','الأوفر هيد (سم)','number'],['area','المساحة (م²)','number'],
+['cap','الحمولة','sel',['4 أفراد','6 أفراد','8 أفراد','10 أفراد','أخرى']],['place','موقع الأسانسير','sel',['داخلي','خارجي']],
+['door','نوع الأبواب','sel',['نص أوتوماتيك','أوتوماتيك','ضلفة يدوي','أخرى']],['power','الكهرباء','sel',['إنفرتر','كهرباء عادية 1 فاز','كهرباء 3 فاز']],
+['room','غرفة الماكينة','sel',['موجودة','بدون غرفة','هتتعمل']],['status','الحالة','sel',Object.keys(ST)]];
+let me=null,items=[],users=[],view='today',flt='all',uf='',cur=null,busy=false;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const wa=p=>'https://wa.me/'+String(p||'').replace(/\D/g,'').replace(/^0/,'20');
+async function api(a,x={}){const r=await fetch(API,{method:'POST',body:JSON.stringify({a,code:localStorage.getItem('code'),...x})});const d=await r.json();if(d.error)throw new Error(d.error);return d}
+async function boot(){if(!localStorage.getItem('code'))return render();try{await load()}catch(e){localStorage.removeItem('code');alert(e.message)}render()}
+async function load(){const d=await api('list');me=d.me;items=d.items;if(me.admin)users=(await api('users')).users}
+async function login(){localStorage.setItem('code',$('#cd').value.trim());await boot()}
+function out(){localStorage.removeItem('code');me=null;render()}
+function go(v){view=v;cur=null;render()}
+function mine(){return items.filter(i=>!uf||i.owner===uf)}
+function card(i){const late=['waiting','follow'].includes(i.status)&&i.followDate&&i.followDate<=today();
+return `<div class="card"><h3>${esc(i.name)} <span class="tag">${ST[i.status]}</span></h3><div class="m">${esc(i.address)}${me.admin?' · '+esc(i.ownerName):''}</div>
+${i.followDate&&['waiting','follow'].includes(i.status)?`<div class="${late?'late':'m'}">متابعة: ${i.followDate}</div>`:''}
+<div class="row"><a class="btn" href="tel:${esc(i.phone)}">اتصال</a><a class="btn g" target="_blank" href="${wa(i.phone)}">واتساب</a><button class="g" onclick="edit('${i.id}')">فتح</button></div></div>`}
+const V={
+today(){const l=mine().filter(i=>['waiting','follow'].includes(i.status)&&i.followDate&&i.followDate<=today()).sort((a,b)=>a.followDate>b.followDate?1:-1);
+return uSel()+(l.length?l.map(card).join(''):'<p class="m">مفيش متابعات النهارده.</p>')},
+list(){const l=mine().filter(i=>flt==='all'||i.status===flt).sort((a,b)=>(b.date||'')>(a.date||'')?1:-1);
+return uSel()+`<div class="chips">${['all',...Object.keys(ST)].map(k=>`<button class="${flt===k?'on':''}" onclick="flt='${k}';render()">${k==='all'?'الكل':ST[k]} (${k==='all'?mine().length:mine().filter(i=>i.status===k).length})</button>`).join('')}</div>`+(l.length?l.map(card).join(''):'<p class="m">مفيش معاينات هنا.</p>')},
+stats(){const l=mine(),mo=today().slice(0,7),m=l.filter(i=>(i.date||'').startsWith(mo));
+let h=uSel()+`<div class="st"><div><b>${m.length}</b>معاينات الشهر ده</div><div><b>${m.filter(i=>i.status==='approved').length}</b>وافقوا (الشهر ده)</div><div><b>${l.length}</b>إجمالي المعاينات</div><div><b>${l.filter(i=>i.status==='approved').length}</b>إجمالي الموافقات</div></div><div class="card" style="margin-top:10px">${Object.keys(ST).map(k=>`<div>${ST[k]}: <b>${l.filter(i=>i.status===k).length}</b></div>`).join('')}</div>`;return h},
+users(){return `<div class="card"><label>اسم اليوزر</label><input id="un"><label>الكود</label><input id="uc"><div class="row"><button onclick="addU()">إضافة يوزر</button></div></div>`+(users.length?users.map(u=>`<div class="card"><b>${esc(u.name)}</b> <span class="m">كود: ${esc(u.code)}</span><div class="row"><button class="r" onclick="delU('${esc(u.code)}')">مسح</button></div></div>`).join(''):'<p class="m">مفيش يوزرات لسه.</p>')},
+form(){const i=cur;return `<div class="card"><div class="g2">${F.map(f=>`<div style="${f[2]==='text'?'grid-column:1/3':''}"><label>${f[1]}</label>${f[2]==='sel'?`<select onchange="cur.${f[0]}=this.value">${f[3].map(o=>`<option value="${o}" ${i[f[0]]===o?'selected':''}>${ST[o]||o}</option>`).join('')}</select>`:`<input type="${f[2]}" value="${esc(i[f[0]])}" oninput="cur.${f[0]}=this.value">`}</div>`).join('')}</div>
+<label>موعد المتابعة</label><input type="date" value="${i.followDate||''}" onchange="cur.followDate=this.value"><div class="row">${[['بكرة',1],['بعد 3 أيام',3],['أسبوع',7]].map(q=>`<button class="g" onclick="cur.followDate=plus(${q[1]});render()">${q[0]}</button>`).join('')}</div>
+<label>موقع المعاينة</label><div class="row"><button class="g" onclick="loc()">تسجيل موقعي الحالي</button>${i.loc?`<a class="btn g" target="_blank" href="${esc(i.loc)}">فتح الخريطة</a>`:''}</div>
+<label>ملاحظات (العميل مستني إيه، عروض جاله، إلخ)</label><textarea rows="5" oninput="cur.notes=this.value">${esc(i.notes)}</textarea>
+<div class="row"><button onclick="save()">حفظ</button><button class="g" onclick="pdf()">تقرير PDF</button><button class="g" onclick="go('list')">رجوع</button></div></div>`}};
+function uSel(){return me.admin?`<select onchange="uf=this.value;render()" style="margin-bottom:10px"><option value="">كل اليوزرات</option>${users.map(u=>`<option value="${esc(u.code)}" ${uf===u.code?'selected':''}>${esc(u.name)}</option>`).join('')}<option value="${esc(me.code)}" ${uf===me.code?'selected':''}>الأدمن</option></select>`:''}
+function edit(id){cur=id?{...items.find(i=>i.id===id)}:{date:today(),company:CO[0],status:'waiting',cap:'6 أفراد',place:'داخلي',door:'نص أوتوماتيك',power:'كهرباء عادية 1 فاز',room:'موجودة'};if(!id)F.forEach(f=>{if(f[2]==='sel'&&!cur[f[0]])cur[f[0]]=f[3][0]});view='form';render()}
+async function save(){if(!cur.name){alert('اكتب اسم العميل');return}
+if(['waiting','follow'].includes(cur.status)&&!cur.followDate)cur.followDate=plus(3);
+if(!['waiting','follow'].includes(cur.status))cur.followDate='';
+try{await api('save',{item:cur});await load();go('list')}catch(e){alert(e.message)}}
+function loc(){if(!navigator.geolocation){alert('الموقع مش متاح');return}
+navigator.geolocation.getCurrentPosition(p=>{cur.loc=`https://www.google.com/maps?q=${p.coords.latitude},${p.coords.longitude}`;window.open(cur.loc,'_blank');render()},()=>alert('مقدرتش أحدد الموقع (ممكن تكون في بدروم)'),{enableHighAccuracy:true,timeout:15000})}
+function pdf(){const i=cur;$('#pr').innerHTML=`<h1 style="text-align:center">${esc(i.company)} - معاينة تركيب أسانسير</h1><table>${F.filter(f=>f[0]!=='company').map(f=>`<tr><td>${f[1]}</td><td>${esc(f[0]==='status'?ST[i.status]:i[f[0]])}</td></tr>`).join('')}<tr><td>ملاحظات</td><td>${esc(i.notes).replace(/\n/g,'<br>')}</td></tr></table>`;print()}
+async function addU(){try{await api('addUser',{name:$('#un').value,newCode:$('#uc').value});users=(await api('users')).users;render()}catch(e){alert(e.message)}}
+async function delU(c){if(!confirm('تمسح اليوزر ده؟ المعاينات بتاعته هتفضل ظاهرة للأدمن.'))return;await api('delUser',{userCode:c});users=(await api('users')).users;render()}
+function render(){const a=$('#app');
+if(!me){a.innerHTML=`<main><div class="card"><h3>معاينات التركيبات</h3><label>الكود</label><input id="cd" type="password" inputmode="numeric"><div class="row"><button onclick="login()">دخول</button></div></div></main>`;return}
+const t=[['today','متابعات اليوم'],['list','المعاينات'],['stats','إحصائيات']];if(me.admin)t.push(['users','المستخدمين']);
+a.innerHTML=`<header><b>${esc(me.name)}</b><button class="g" style="color:#fff;border-color:#fff" onclick="out()">خروج</button></header>${view==='form'?'':`<nav>${t.map(x=>`<button class="${view===x[0]?'on':''}" onclick="go('${x[0]}')">${x[1]}</button>`).join('')}</nav>`}<main>${V[view]()}</main>${view==='form'?'':'<button class="fab" onclick="edit()">+ معاينة جديدة</button>'}`}
+boot();
+</script></body></html>
